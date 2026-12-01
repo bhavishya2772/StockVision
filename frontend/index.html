@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockVision Terminal — Quantitative Market Intelligence</title>
+  <meta name="description" content="Institutional-grade quantitative trading terminal featuring multi-timeframe candlestick pattern recognition, confluence scoring, and triple-barrier execution bounds." />
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            darkBase: '#07090e',
+            darkSurface: '#0d111a',
+            darkCard: '#111622',
+            darkElevated: '#161c2b',
+            darkBorder: '#1c2333',
+            darkBorderSubtle: '#141a26',
+            emeraldAccent: '#10b981',
+            roseAccent: '#f43f5e',
+            cyanAccent: '#06b6d4',
+            amberAccent: '#f59e0b',
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- TradingView Lightweight Charts CDN (Pinned Stable v4.1.3) -->
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+
+  <!-- Global CSS Reset & Micro-Styles -->
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: #07090e;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+    button, input {
+      all: unset;
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+    button {
+      cursor: pointer;
+      transition: all 0.15s ease-in-out;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #07090e; }
+    ::-webkit-scrollbar-thumb { background: #1c2333; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+    /* Tab Panes */
+    .tab-pane { display: none; }
+    .tab-pane.active { display: flex; }
+
+    /* Pulsing animations */
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.85); }
+    }
+    .animate-pulse-dot {
+      animation: pulse-dot 2s infinite ease-in-out;
+    }
+    @keyframes spin-fast {
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-fast {
+      animation: spin-fast 0.7s linear infinite;
+    }
+  </style>
+</head>
+<body class="bg-darkBase text-slate-100 font-sans selection:bg-cyanAccent selection:text-darkBase">
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       1. PRIMARY GLOBAL NAVBAR (Height: 52px, Sticky)
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <header class="h-[52px] sticky top-0 z-50 bg-darkSurface/90 backdrop-blur-md border-b border-darkBorder px-4 lg:px-6 flex items-center justify-between gap-4">
+    
+    <!-- Left: Brand Logo & Title -->
+    <div class="flex items-center gap-3 shrink-0">
+      <div class="w-7 h-7 flex items-center justify-center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" fill="#06b6d4" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" fill="#38bdf8" fill-opacity="0.6" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" fill="#0284c7" fill-opacity="0.6" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" fill="#10b981" />
+        </svg>
+      </div>
+      <div class="flex items-baseline gap-2">
+        <span class="text-[15px] font-bold tracking-tight text-white">StockVision</span>
+        <span class="text-[10px] font-mono font-semibold text-slate-400 bg-darkElevated px-1.5 py-0.5 rounded border border-darkBorder tracking-wider">v2.4 Quant</span>
+      </div>
+    </div>
+
+    <!-- Center: Segmented Navigation Pills -->
+    <nav class="flex items-center">
+      <div class="nav-pills flex items-center bg-darkBase border border-darkBorder rounded-lg p-1 gap-1">
+        <button id="tab-terminal" data-view="terminal" class="nav-tab px-3 py-1.5 text-xs font-semibold rounded-md bg-darkBorder text-white">Terminal</button>
+        <button id="tab-watchlist" data-view="watchlist" class="nav-tab px-3 py-1.5 text-xs font-medium rounded-md text-slate-400 hover:text-white">Watchlist</button>
+        <button id="tab-calc" data-view="calc" class="nav-tab px-3 py-1.5 text-xs font-medium rounded-md text-slate-400 hover:text-white">Return Calc</button>
+        <button id="tab-methodology" data-view="methodology" class="nav-tab px-3 py-1.5 text-xs font-medium rounded-md text-slate-400 hover:text-white">Methodology</button>
+      </div>
+    </nav>
+
+    <!-- Right: Live Feed Badge & Auto-Sync Controls -->
+    <div class="flex items-center gap-3 shrink-0">
+      
+      <!-- Live Status Pill -->
+      <div id="status-pill" class="flex items-center gap-2 bg-emeraldAccent/10 border border-emeraldAccent/25 px-2.5 py-1 rounded-full">
+        <span class="w-2 h-2 rounded-full bg-emeraldAccent shadow-[0_0_8px_#10b981] animate-pulse-dot"></span>
+        <span class="font-mono text-[10px] font-bold text-emeraldAccent tracking-wider">LIVE</span>
+        <span id="live-time-counter" class="font-mono text-[10px] text-slate-400 border-l border-emeraldAccent/20 pl-2">Updated just now</span>
+      </div>
+
+      <!-- Sync Interval Selector & Refresh Button -->
+      <div class="flex items-center gap-1.5">
+        <div class="flex items-center bg-darkBase border border-darkBorder rounded-md p-0.5 gap-0.5">
+          <button class="sync-pill active px-2 py-0.5 text-[10px] font-mono font-semibold rounded text-cyanAccent bg-darkElevated" data-interval="15000">15s</button>
+          <button class="sync-pill px-2 py-0.5 text-[10px] font-mono font-medium rounded text-slate-400 hover:text-slate-200" data-interval="30000">30s</button>
+          <button class="sync-pill px-2 py-0.5 text-[10px] font-mono font-medium rounded text-slate-400 hover:text-slate-200" data-interval="0">Off</button>
+        </div>
+        <button id="manual-refresh-btn" class="w-7 h-7 flex items-center justify-center bg-darkCard border border-darkBorder hover:border-cyanAccent hover:text-cyanAccent text-slate-300 rounded-md transition-colors" title="Refresh Live Data" aria-label="Refresh Market Data">
+          <svg class="refresh-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+          </svg>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       2. TERMINAL ACTION & CONTEXT SUB-BAR (Height: 46px)
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <section id="terminal-subbar" class="h-auto md:h-[46px] bg-darkBase border-b border-darkBorder px-4 lg:px-6 py-2 md:py-0 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 overflow-x-auto">
+    
+    <!-- Left: Ticker Presets & Search Input -->
+    <div class="flex items-center gap-2.5 flex-wrap">
+      
+      <!-- Preset Tickers -->
+      <div class="flex items-center gap-1">
+        <button class="ticker-pill active px-2.5 py-1 text-xs font-mono font-semibold rounded bg-cyanAccent/10 text-cyanAccent border border-cyanAccent/30 shadow-[0_0_8px_rgba(6,182,212,0.15)]" data-ticker="NVDA">NVDA</button>
+        <button class="ticker-pill px-2.5 py-1 text-xs font-mono font-semibold rounded bg-darkCard text-slate-400 hover:text-slate-100 hover:bg-darkElevated border border-darkBorder" data-ticker="AAPL">AAPL</button>
+        <button class="ticker-pill px-2.5 py-1 text-xs font-mono font-semibold rounded bg-darkCard text-slate-400 hover:text-slate-100 hover:bg-darkElevated border border-darkBorder" data-ticker="TSLA">TSLA</button>
+        <button class="ticker-pill px-2.5 py-1 text-xs font-mono font-semibold rounded bg-darkCard text-slate-400 hover:text-slate-100 hover:bg-darkElevated border border-darkBorder" data-ticker="MSFT">MSFT</button>
+        <button class="ticker-pill px-2.5 py-1 text-xs font-mono font-semibold rounded bg-darkCard text-slate-400 hover:text-slate-100 hover:bg-darkElevated border border-darkBorder" data-ticker="SPY">SPY</button>
+        <button class="ticker-pill px-2.5 py-1 text-xs font-mono font-semibold rounded bg-darkCard text-slate-400 hover:text-slate-100 hover:bg-darkElevated border border-darkBorder" data-ticker="BTC-USD">BTC</button>
+      </div>
+
+      <!-- Search Box with Enter Badge -->
+      <form id="search-form" class="flex items-center gap-2 bg-darkSurface border border-darkBorder focus-within:border-cyanAccent rounded-md px-2.5 py-1 transition-colors">
+        <svg class="text-slate-400 shrink-0" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input id="search-input" type="text" placeholder="Symbol..." maxlength="12" autocomplete="off" spellcheck="false" class="bg-transparent text-xs font-mono font-semibold text-slate-100 placeholder:text-slate-500 w-20 outline-none" />
+        <kbd class="font-mono text-[9px] text-slate-400 bg-darkElevated border border-darkBorder px-1 py-0.5 rounded leading-none">Enter &#x21B5;</kbd>
+      </form>
+    </div>
+
+    <!-- Right: Indicator Overlays & Timeframe Control -->
+    <div class="flex items-center gap-3">
+      
+      <!-- Interactive Indicator Toggles -->
+      <div class="hidden sm:flex items-center gap-1.5">
+        <button class="indicator-toggle active flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded bg-darkCard text-slate-300 border border-slate-700" data-indicator="ema20" title="Toggle 20-period EMA">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#38bdf8] shadow-[0_0_4px_#38bdf8]"></span>
+          <span>EMA 20</span>
+        </button>
+        <button class="indicator-toggle active flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded bg-darkCard text-slate-300 border border-slate-700" data-indicator="ema50" title="Toggle 50-period EMA">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#f59e0b] shadow-[0_0_4px_#f59e0b]"></span>
+          <span>EMA 50</span>
+        </button>
+        <button class="indicator-toggle active flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded bg-darkCard text-slate-300 border border-slate-700" data-indicator="support" title="Toggle Support Level">
+          <span class="w-1.5 h-1.5 rounded-full bg-emeraldAccent shadow-[0_0_4px_#10b981]"></span>
+          <span>Support</span>
+        </button>
+        <button class="indicator-toggle active flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded bg-darkCard text-slate-300 border border-slate-700" data-indicator="resistance" title="Toggle Resistance Level">
+          <span class="w-1.5 h-1.5 rounded-full bg-roseAccent shadow-[0_0_4px_#f43f5e]"></span>
+          <span>Resistance</span>
+        </button>
+      </div>
+
+      <!-- Timeframe Segmented Control -->
+      <div class="flex items-center bg-darkCard border border-darkBorder rounded-md p-0.5 gap-0.5">
+        <button class="tf-btn active px-2.5 py-1 text-xs font-mono font-bold rounded bg-cyanAccent text-darkBase" data-tf="1d" title="1-Day Execution">1D</button>
+        <button class="tf-btn px-2.5 py-1 text-xs font-mono font-semibold rounded text-slate-400 hover:text-slate-100" data-tf="1wk" title="1-Week Momentum">1W</button>
+        <button class="tf-btn px-2.5 py-1 text-xs font-mono font-semibold rounded text-slate-400 hover:text-slate-100" data-tf="1mo" title="1-Month Macro">1M</button>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       3. MAIN APPLICATION WORKSPACE
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <main class="max-w-[1720px] mx-auto p-4 lg:p-6">
+
+    <!-- ─── VIEW 1: TERMINAL ─── -->
+    <div id="view-terminal" class="flex flex-col lg:flex-row gap-5 items-start">
+      
+      <!-- LEFT COLUMN: Chart Stage & Pattern Detection Feed -->
+      <div class="flex-1 w-full min-w-0 flex flex-col gap-5">
+        
+        <!-- Candlestick Chart Stage Card -->
+        <section class="bg-darkCard border border-darkBorder rounded-xl p-5 shadow-lg flex flex-col gap-4">
+          
+          <!-- Price Banner Header -->
+          <div class="flex flex-wrap items-baseline justify-between gap-4">
+            <div class="flex items-baseline gap-3 flex-wrap">
+              <div class="flex items-center gap-2">
+                <span id="ticker-label" class="font-mono text-2xl font-extrabold text-white tracking-tight">NVDA</span>
+                <span id="timeframe-badge" class="font-mono text-[10px] font-bold bg-darkElevated text-cyanAccent px-1.5 py-0.5 rounded border border-cyanAccent/30">1D</span>
+              </div>
+              <span id="current-price" class="font-mono text-3xl font-extrabold text-white tracking-tight">—</span>
+              <span id="price-change" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-emeraldAccent/15 text-emeraldAccent border border-emeraldAccent/25">—</span>
+              <span id="volume-stat" class="font-mono text-xs text-slate-400">Vol: —</span>
+            </div>
+
+            <div class="text-[9px] font-mono tracking-widest text-slate-400 uppercase">
+              TRADINGVIEW LIGHTWEIGHT CHARTS
+            </div>
+          </div>
+
+          <!-- Data Source Banner (Visible when cached or synthetic) -->
+          <div id="data-source-banner" class="hidden items-center justify-between px-3 py-1.5 rounded-md border text-[11px] font-mono">
+            <span id="data-source-banner-text"></span>
+            <span id="data-source-updated" class="text-slate-400"></span>
+          </div>
+
+          <!-- Chart Canvas Container -->
+          <div class="relative w-full h-[430px] rounded-lg overflow-hidden bg-[#0c101a] border border-darkBorderSubtle">
+            <div id="chart-container" class="w-full h-full"></div>
+
+            <!-- Loading Spinner Overlay -->
+            <div id="chart-loading-overlay" class="hidden absolute inset-0 bg-[#0c101a]/75 backdrop-blur-[1px] flex items-center justify-center z-20">
+              <div class="flex items-center gap-2.5 px-3.5 py-2 rounded-lg bg-darkCard border border-darkBorder text-xs font-mono text-cyanAccent">
+                <span class="w-3.5 h-3.5 rounded-full border-2 border-cyanAccent border-t-transparent animate-spin-fast"></span>
+                <span>Loading market bars...</span>
+              </div>
+            </div>
+
+            <!-- Empty / Error State Overlay -->
+            <div id="chart-empty-state" class="hidden absolute inset-0 bg-[#0c101a]/90 flex flex-col items-center justify-center gap-1.5 z-20 p-6 text-center">
+              <span id="chart-empty-title" class="font-mono text-xs font-bold text-roseAccent uppercase tracking-wider">NO MARKET DATA AVAILABLE</span>
+              <span id="chart-empty-desc" class="text-xs text-slate-400 max-w-md">Unable to load OHLCV bars for the requested symbol.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Pattern Detection Feed Card -->
+        <section class="bg-darkCard border border-darkBorder rounded-xl p-5 shadow-lg flex flex-col gap-3">
+          <div class="flex items-center justify-between pb-2 border-b border-darkBorder">
+            <div>
+              <div class="font-mono text-xs font-bold text-slate-400 tracking-wider uppercase">PATTERN DETECTION FEED</div>
+              <div class="text-[11px] text-slate-400">Algorithmic formation scanner verified against wick ratios &amp; S/R confluence bounds</div>
+            </div>
+            <span class="font-mono text-[9px] font-bold px-2 py-0.5 rounded-full bg-emeraldAccent/10 text-emeraldAccent border border-emeraldAccent/25">SCAN ACTIVE</span>
+          </div>
+
+          <!-- Dynamic Pattern Grid -->
+          <div id="pattern-list" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 max-h-[290px] overflow-y-auto pr-1">
+            <div class="col-span-full py-8 text-center text-xs text-slate-400">
+              Analyzing incoming candle bars for quantitative formations...
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- RIGHT COLUMN: Structured Quant Analytics Sidebar (3 Cards) -->
+      <aside class="w-full lg:w-[350px] shrink-0 flex flex-col gap-4">
+        
+        <!-- CARD 1: Confluence Bias & Win Probability -->
+        <section class="bg-darkCard border border-darkBorder rounded-xl p-5 shadow-lg flex flex-col gap-4">
+          <div class="font-mono text-[11px] font-bold text-slate-400 tracking-widest uppercase">CONFLUENCE BIAS</div>
+
+          <!-- Dynamic Verdict Pill -->
+          <div id="verdict-pill" class="w-full h-10 flex items-center justify-center font-mono text-sm font-extrabold tracking-wider uppercase rounded-lg border bg-slate-800/50 text-slate-300 border-slate-700">
+            CALCULATING
+          </div>
+
+          <!-- Directional Win Probability Section -->
+          <div class="flex flex-col gap-2">
+            <div class="flex items-baseline justify-between">
+              <span class="text-xs text-slate-400">Directional Win Probability</span>
+              <span id="prob-value" class="font-mono text-2xl font-black text-white">—%</span>
+            </div>
+
+            <!-- Custom Dual-Tone Bar with 50% Tick Mark -->
+            <div class="relative py-1">
+              <div class="h-2.5 w-full bg-darkElevated border border-darkBorder rounded-full relative overflow-visible">
+                <div id="prob-fill" class="h-full rounded-full transition-all duration-500 bg-gradient-to-r from-roseAccent via-amberAccent to-emeraldAccent" style="width: 50%;"></div>
+                <!-- 50% Tick Marker -->
+                <div class="absolute left-1/2 -top-1 -bottom-1 w-[2px] bg-slate-200 shadow-[0_0_4px_rgba(255,255,255,0.8)] z-10 -translate-x-1/2" title="50% Equilibrium Baseline"></div>
+              </div>
+            </div>
+
+            <!-- Baseline Flexbox Labels -->
+            <div class="flex justify-between font-mono text-[10px] text-slate-400">
+              <span class="text-roseAccent">Bear (25%)</span>
+              <span class="text-slate-400">Neutral (50%)</span>
+              <span class="text-emeraldAccent">Bull (85%)</span>
+            </div>
+
+            <!-- Calibrated RF Base + Technical Regime Sub-Readout -->
+            <div id="prob-breakdown-sub" class="text-[10px] font-mono text-slate-400 text-center pt-1.5 mt-0.5 border-t border-darkBorderSubtle">
+              Calibrated RF Base: —% | Technical Regime: —%
+            </div>
+          </div>
+        </section>
+
+        <!-- CARD 2: Factor Contribution Attribution -->
+        <section class="bg-darkCard border border-darkBorder rounded-xl p-5 shadow-lg flex flex-col gap-3">
+          <div class="flex items-center justify-between pb-2 border-b border-darkBorder">
+            <span class="font-mono text-[11px] font-bold text-slate-400 tracking-widest uppercase">FACTOR ATTRIBUTION</span>
+            <span class="font-mono text-[10px] text-slate-400">5-Factor Model</span>
+          </div>
+
+          <!-- Factor Mini-Bars Container -->
+          <div id="factor-bars-list" class="flex flex-col gap-2.5">
+            <div class="py-4 text-center text-xs text-slate-400">Computing factor weights...</div>
+          </div>
+        </section>
+
+        <!-- CARD 3: Triple-Barrier Execution Matrix -->
+        <section class="bg-darkCard border border-darkBorder rounded-xl p-5 shadow-lg flex flex-col gap-3">
+          <div class="flex items-center justify-between pb-2 border-b border-darkBorder">
+            <span class="font-mono text-[11px] font-bold text-slate-400 tracking-widest uppercase">EXECUTION &amp; RISK BOUNDS</span>
+            <span class="font-mono text-[10px] text-slate-400">14-Period ATR</span>
+          </div>
+
+          <!-- Execution Matrix Grid -->
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between px-2.5 py-1.5 bg-darkElevated border border-darkBorderSubtle rounded">
+              <span class="text-xs text-slate-400">Target 1 (+2.0 ATR)</span>
+              <span id="target-1" class="font-mono text-xs font-semibold text-emeraldAccent">—</span>
+            </div>
+            <div class="flex items-center justify-between px-2.5 py-1.5 bg-darkElevated border border-darkBorderSubtle rounded">
+              <span class="text-xs text-slate-400">Target 2 (+3.5 ATR)</span>
+              <span id="target-2" class="font-mono text-xs font-bold text-emeraldAccent">—</span>
+            </div>
+            <div class="flex items-center justify-between px-2.5 py-1.5 bg-darkElevated border border-darkBorderSubtle rounded">
+              <span class="text-xs text-slate-400">Stop-Loss (-1.5 ATR)</span>
+              <span id="stop-loss" class="font-mono text-xs font-semibold text-roseAccent">—</span>
+            </div>
+            <div class="flex items-center justify-between px-2.5 py-1.5 bg-darkElevated border border-darkBorderSubtle rounded">
+              <span class="text-xs text-slate-400">Reward / Risk (RRR)</span>
+              <span id="rrr" class="font-mono text-xs font-bold text-cyanAccent bg-darkCard px-1.5 py-0.5 rounded border border-cyanAccent/30">—</span>
+            </div>
+            <div class="flex items-center justify-between px-2.5 py-1.5 bg-darkElevated border border-darkBorderSubtle rounded">
+              <span class="text-xs text-slate-400">95% Daily VaR</span>
+              <span id="var-95" class="font-mono text-xs font-semibold text-amberAccent">—</span>
+            </div>
+            <div class="flex items-center justify-between px-2.5 py-1.5 bg-darkElevated border border-darkBorderSubtle rounded">
+              <span class="text-xs text-slate-400">Dynamic Support (20-bar)</span>
+              <span id="support-level" class="font-mono text-xs font-semibold text-slate-200">—</span>
+            </div>
+            <div class="flex items-center justify-between px-2.5 py-1.5 bg-darkElevated border border-darkBorderSubtle rounded">
+              <span class="text-xs text-slate-400">Dynamic Resistance (20-bar)</span>
+              <span id="resistance-level" class="font-mono text-xs font-semibold text-slate-200">—</span>
+            </div>
+          </div>
+
+          <!-- Compact Oscillators Sub-Section -->
+          <div class="mt-2 pt-2.5 border-t border-darkBorder flex flex-col gap-1">
+            <span class="font-mono text-[10px] font-bold text-slate-400 tracking-wider uppercase mb-1">TECHNICAL OSCILLATORS</span>
+            <div class="flex justify-between px-2 py-0.5 text-xs text-slate-300">
+              <span class="text-slate-400">RSI (14)</span>
+              <span id="rsi-value" class="font-mono font-semibold">—</span>
+            </div>
+            <div class="flex justify-between px-2 py-0.5 text-xs text-slate-300">
+              <span class="text-slate-400">ATR (14)</span>
+              <span id="atr-value" class="font-mono font-semibold">—</span>
+            </div>
+            <div class="flex justify-between px-2 py-0.5 text-xs text-slate-300">
+              <span class="text-slate-400">MACD Histogram</span>
+              <span id="macd-value" class="font-mono font-semibold">—</span>
+            </div>
+            <div class="flex justify-between px-2 py-0.5 text-xs text-slate-300">
+              <span class="text-slate-400">BB Width (2σ)</span>
+              <span id="bb-width" class="font-mono font-semibold">—</span>
+            </div>
+            <div class="flex justify-between px-2 py-0.5 text-xs text-slate-300">
+              <span class="text-slate-400">Composite Score</span>
+              <span id="trend-value" class="font-mono font-bold text-cyanAccent">—</span>
+            </div>
+          </div>
+        </section>
+
+      </aside>
+
+    </div>
+
+    <!-- ─── VIEW 2: LIVE MULTI-ASSET WATCHLIST ─── -->
+    <div id="view-watchlist" class="hidden p-6 max-w-7xl mx-auto space-y-5">
+      <!-- Header Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 class="text-sm font-mono font-bold tracking-wider text-white uppercase">MARKET WATCHLIST &amp; LIVE ML SCANNER</h1>
+          <p class="text-xs text-slate-400 mt-1">Multi-asset Random Forest probability screening, 24h momentum, and ATR execution bounds.</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center bg-darkSurface border border-darkBorder focus-within:border-cyanAccent rounded-md px-2.5 py-1.5">
+            <input id="watchlist-add-input" type="text" placeholder="Add Symbol..." maxlength="12" autocomplete="off" spellcheck="false" class="bg-transparent text-xs font-mono font-semibold text-white placeholder:text-slate-500 w-28 outline-none uppercase" />
+          </div>
+          <button id="watchlist-add-btn" type="button" class="px-3 py-1.5 rounded-md bg-cyanAccent/15 text-cyanAccent border border-cyanAccent/30 text-xs font-mono font-semibold hover:bg-cyanAccent/25 transition-colors">
+            ADD
+          </button>
+          <button id="refresh-watchlist-btn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 bg-darkCard border border-darkBorder hover:border-cyanAccent text-slate-200 hover:text-cyanAccent text-xs font-mono font-semibold rounded-md transition-colors">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+            </svg>
+            <span>REFRESH ALL</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Full-Width Quantitative Screener Table -->
+      <div class="bg-darkSurface border border-darkBorder rounded-xl overflow-hidden shadow-lg">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-darkBorder bg-darkCard text-[10px] font-mono font-bold tracking-wider text-slate-400 uppercase">
+                <th class="py-3 px-4">SYMBOL</th>
+                <th class="py-3 px-4">LAST PRICE</th>
+                <th class="py-3 px-4">24H CHANGE</th>
+                <th class="py-3 px-4">VOLUME</th>
+                <th class="py-3 px-4">ML VERDICT</th>
+                <th class="py-3 px-4">WIN PROBABILITY</th>
+                <th class="py-3 px-4">TARGET 1 / STOP-LOSS</th>
+                <th class="py-3 px-4 text-right">ACTION</th>
+              </tr>
+            </thead>
+            <tbody id="watchlist-table-body" class="divide-y divide-darkBorderSubtle text-xs">
+              <tr>
+                <td colspan="8" class="py-10 text-center font-mono text-xs text-slate-400">
+                  Loading live multi-asset ML scanner...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── VIEW 3: EXPECTED RETURN & FEASIBILITY CALCULATOR ─── -->
+    <div id="view-calc" class="hidden p-6 max-w-7xl mx-auto space-y-6">
+      <!-- Top Goal Input Card -->
+      <section class="bg-darkSurface border border-darkBorder rounded-xl p-5 shadow-lg space-y-4">
+        <div class="flex items-center justify-between border-b border-darkBorder pb-3">
+          <div>
+            <h1 class="text-sm font-mono font-bold tracking-wider text-white uppercase">RETURN FEASIBILITY &amp; OPPORTUNITY SCREENER</h1>
+            <p class="text-xs text-slate-400 mt-0.5">Evaluate whether a return target is statistically achievable and discover higher-conviction alternatives.</p>
+          </div>
+          <span class="font-mono text-[10px] text-cyanAccent bg-cyanAccent/10 border border-cyanAccent/25 px-2.5 py-1 rounded-full">RF + LOG-NORMAL ENGINE</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+          <!-- 1. Target Asset -->
+          <div class="space-y-1.5">
+            <label for="calc-ticker-input" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">TARGET ASSET</label>
+            <input id="calc-ticker-input" type="text" value="NVDA" maxlength="12" autocomplete="off" spellcheck="false" class="w-full bg-darkBase border border-darkBorder focus:border-cyanAccent rounded-md px-3 py-2 text-xs font-mono font-bold text-white uppercase outline-none" />
+            <div class="flex items-center gap-1 flex-wrap pt-1">
+              <button type="button" class="calc-quick-ticker px-2 py-0.5 text-[10px] font-mono rounded bg-darkCard border border-darkBorder text-slate-300 hover:border-cyanAccent hover:text-cyanAccent" data-calc-ticker="NVDA">NVDA</button>
+              <button type="button" class="calc-quick-ticker px-2 py-0.5 text-[10px] font-mono rounded bg-darkCard border border-darkBorder text-slate-300 hover:border-cyanAccent hover:text-cyanAccent" data-calc-ticker="AAPL">AAPL</button>
+              <button type="button" class="calc-quick-ticker px-2 py-0.5 text-[10px] font-mono rounded bg-darkCard border border-darkBorder text-slate-300 hover:border-cyanAccent hover:text-cyanAccent" data-calc-ticker="TSLA">TSLA</button>
+              <button type="button" class="calc-quick-ticker px-2 py-0.5 text-[10px] font-mono rounded bg-darkCard border border-darkBorder text-slate-300 hover:border-cyanAccent hover:text-cyanAccent" data-calc-ticker="MSFT">MSFT</button>
+              <button type="button" class="calc-quick-ticker px-2 py-0.5 text-[10px] font-mono rounded bg-darkCard border border-darkBorder text-slate-300 hover:border-cyanAccent hover:text-cyanAccent" data-calc-ticker="BTC-USD">BTC-USD</button>
+            </div>
+          </div>
+
+          <!-- 2. Expected Return (%) -->
+          <div class="space-y-1.5">
+            <label for="calc-target-return" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">EXPECTED RETURN (%)</label>
+            <input id="calc-target-return" type="number" value="10" step="0.5" min="-50" max="500" class="w-full bg-darkBase border border-darkBorder focus:border-cyanAccent rounded-md px-3 py-2 text-xs font-mono font-bold text-white outline-none" />
+            <div class="text-[10px] font-mono text-slate-500 pt-1">Target percentage gain over horizon</div>
+          </div>
+
+          <!-- 3. Time Horizon -->
+          <div class="space-y-1.5">
+            <label for="calc-horizon-select" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">TIME HORIZON</label>
+            <select id="calc-horizon-select" class="w-full bg-darkBase border border-darkBorder focus:border-cyanAccent rounded-md px-3 py-2 text-xs font-mono font-semibold text-slate-200 outline-none cursor-pointer">
+              <option value="7" class="bg-darkCard text-slate-200">7 Days</option>
+              <option value="14" class="bg-darkCard text-slate-200">14 Days</option>
+              <option value="30" selected class="bg-darkCard text-slate-200">30 Days</option>
+              <option value="60" class="bg-darkCard text-slate-200">60 Days</option>
+              <option value="90" class="bg-darkCard text-slate-200">90 Days</option>
+            </select>
+            <div class="text-[10px] font-mono text-slate-500 pt-1">Volatility &amp; drift scaling window</div>
+          </div>
+
+          <!-- 4. Action Button -->
+          <div class="space-y-1.5">
+            <button id="calc-evaluate-btn" type="button" class="w-full py-2.5 px-4 rounded-md bg-cyanAccent/15 text-cyanAccent border border-cyanAccent/40 hover:bg-cyanAccent/25 text-xs font-mono font-bold tracking-wider uppercase transition-colors">
+              ANALYZE FEASIBILITY
+            </button>
+            <div class="text-[10px] font-mono text-slate-500 pt-1 text-center">Runs RF + Screener evaluation</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2-Column Results Workspace -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <!-- Left Column (1/3 width — Feasibility Report Card) -->
+        <section class="bg-darkCard border border-darkBorder rounded-xl p-5 shadow-lg space-y-4">
+          <div class="flex items-center justify-between border-b border-darkBorder pb-3">
+            <div>
+              <div class="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">FEASIBILITY REPORT</div>
+              <div class="flex items-baseline gap-2.5 mt-1">
+                <span id="calc-res-ticker" class="font-mono text-xl font-extrabold text-white">NVDA</span>
+                <span id="calc-res-price" class="font-mono text-sm font-semibold text-slate-300">—</span>
+              </div>
+            </div>
+            <span id="calc-res-ml-verdict" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded border bg-slate-800/60 text-slate-300 border-slate-700 uppercase">
+              CALCULATING
+            </span>
+          </div>
+
+          <div class="flex items-center justify-between bg-darkSurface border border-darkBorderSubtle rounded-lg px-3 py-2.5">
+            <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Feasibility Status</span>
+            <span id="calc-res-status" class="font-mono text-xs font-bold px-2.5 py-0.5 rounded border bg-slate-800/60 text-slate-300 border-slate-700 uppercase">
+              EVALUATING
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-darkSurface border border-darkBorderSubtle rounded-lg p-3">
+              <div class="text-[10px] font-mono text-slate-400 uppercase">Model Expected Return</div>
+              <div id="calc-res-expected" class="font-mono text-lg font-extrabold text-white mt-1">—</div>
+            </div>
+            <div class="bg-darkSurface border border-darkBorderSubtle rounded-lg p-3">
+              <div class="text-[10px] font-mono text-slate-400 uppercase">Target Hit Probability</div>
+              <div id="calc-res-hit-prob" class="font-mono text-lg font-extrabold text-cyanAccent mt-1">—</div>
+            </div>
+          </div>
+
+          <div class="bg-darkSurface border border-darkBorderSubtle rounded-lg p-3 space-y-1.5">
+            <div class="text-[10px] font-mono text-slate-400 uppercase">Projected Return Range (10th–90th Pct)</div>
+            <div id="calc-res-range" class="font-mono text-sm font-bold text-cyanAccent">—</div>
+          </div>
+
+          <p id="calc-res-summary" class="text-xs text-slate-400 leading-relaxed m-0">
+            Select an asset, target return, and horizon above, then click ANALYZE FEASIBILITY.
+          </p>
+
+          <button id="calc-inspect-btn" type="button" class="w-full py-2 px-4 rounded-md bg-darkElevated hover:bg-cyanAccent hover:text-darkBase text-cyanAccent border border-cyanAccent/30 text-xs font-mono font-bold tracking-wider uppercase transition-colors">
+            INSPECT IN TERMINAL
+          </button>
+        </section>
+
+        <!-- Right Column (2/3 width — Higher-Return Alternatives Table) -->
+        <section class="lg:col-span-2 bg-darkCard border border-darkBorder rounded-xl overflow-hidden shadow-lg">
+          <div class="flex items-center justify-between px-5 py-4 border-b border-darkBorder bg-darkSurface">
+            <div>
+              <h2 class="text-xs font-mono font-bold tracking-wider text-white uppercase">HIGHER-RETURN ALTERNATIVES</h2>
+              <p class="text-[11px] text-slate-400 mt-0.5">Liquid universe ranked by realistic horizon return and Random Forest win probability.</p>
+            </div>
+            <span class="font-mono text-[10px] text-slate-400">TOP CANDIDATES</span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-darkBorder bg-darkElevated text-[10px] font-mono font-bold tracking-wider text-slate-400 uppercase">
+                  <th class="py-3 px-4">SYMBOL</th>
+                  <th class="py-3 px-4">PRICE</th>
+                  <th class="py-3 px-4">ML VERDICT</th>
+                  <th class="py-3 px-4">EXPECTED RETURN</th>
+                  <th class="py-3 px-4">RANGE</th>
+                  <th class="py-3 px-4">HIT PROB</th>
+                  <th class="py-3 px-4 text-right">ACTION</th>
+                </tr>
+              </thead>
+              <tbody id="calc-recommendations-body" class="divide-y divide-darkBorderSubtle text-xs">
+                <tr>
+                  <td colspan="7" class="py-10 text-center font-mono text-xs text-slate-400">
+                    Scanning higher-return alternatives...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ─── VIEW 4: QUANTITATIVE & ML METHODOLOGY DOCUMENTATION ─── -->
+    <div id="view-methodology" class="hidden p-6 max-w-5xl mx-auto space-y-6">
+      <div class="bg-darkSurface border border-darkBorder rounded-xl p-6 space-y-6 shadow-lg">
+        <div class="border-b border-darkBorder pb-4">
+          <div class="font-mono text-[10px] font-bold tracking-widest text-cyanAccent uppercase mb-1">ARCHITECTURE SPECIFICATION</div>
+          <h1 class="text-xl font-extrabold text-white tracking-tight">StockVision Quantitative &amp; ML Methodology</h1>
+          <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+            StockVision combines live OHLCV market ingestion, stationary feature engineering, a trained scikit-learn Random Forest classifier, and volatility-scaled Triple-Barrier execution bounds to quantify directional edge.
+          </p>
+        </div>
+
+        <!-- 1. System Architecture & Data Pipeline -->
+        <section class="space-y-2.5">
+          <h2 class="text-xs font-mono font-bold tracking-wider text-cyanAccent uppercase">1. System Architecture &amp; Data Pipeline</h2>
+          <div class="bg-darkCard border border-darkBorder rounded-lg p-4 text-xs text-slate-300 leading-relaxed space-y-2">
+            <p>
+              Market bars are ingested asynchronously via <code class="font-mono text-cyanAccent">yfinance</code> across Daily (<code class="font-mono text-slate-200">1d</code>), Weekly (<code class="font-mono text-slate-200">1wk</code>), and Monthly (<code class="font-mono text-slate-200">1mo</code>) intervals. MultiIndex columns are flattened and normalized in Pandas, cached in-memory with short TTL windows, and streamed over FastAPI REST endpoints.
+            </p>
+            <p>
+              Frontend price action, EMA overlays, support/resistance bands, and volume histograms are rendered on HTML5 Canvas using pinned TradingView Lightweight Charts (<code class="font-mono text-slate-200">v4.1.3</code>).
+            </p>
+          </div>
+        </section>
+
+        <!-- 2. Random Forest Classifier -->
+        <section class="space-y-2.5">
+          <h2 class="text-xs font-mono font-bold tracking-wider text-cyanAccent uppercase">2. Random Forest Classifier (scikit-learn)</h2>
+          <div class="bg-darkCard border border-darkBorder rounded-lg p-4 text-xs text-slate-300 leading-relaxed space-y-3">
+            <p>
+              Directional win probabilities are generated by a <code class="font-mono text-cyanAccent">RandomForestClassifier</code> (<code class="font-mono text-slate-200">n_estimators=200, max_depth=8, min_samples_leaf=10</code>) trained on 5 years of historical daily bars across 10 liquid equities and crypto assets using a strict chronological 80/20 train/test split (zero random shuffling to prevent lookahead bias).
+            </p>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
+              <div class="bg-darkBase border border-darkBorderSubtle rounded px-2.5 py-1.5 text-slate-200">rsi_14</div>
+              <div class="bg-darkBase border border-darkBorderSubtle rounded px-2.5 py-1.5 text-slate-200">ema20_dist</div>
+              <div class="bg-darkBase border border-darkBorderSubtle rounded px-2.5 py-1.5 text-slate-200">ema50_dist</div>
+              <div class="bg-darkBase border border-darkBorderSubtle rounded px-2.5 py-1.5 text-slate-200">atr_pct</div>
+              <div class="bg-darkBase border border-darkBorderSubtle rounded px-2.5 py-1.5 text-slate-200">vol_ratio</div>
+              <div class="bg-darkBase border border-darkBorderSubtle rounded px-2.5 py-1.5 text-slate-200">body_ratio</div>
+              <div class="bg-darkBase border border-darkBorderSubtle rounded px-2.5 py-1.5 text-slate-200">upper_wick_ratio</div>
+              <div class="bg-darkBase border border-darkBorderSubtle rounded px-2.5 py-1.5 text-slate-200">lower_wick_ratio</div>
+            </div>
+            <p class="text-slate-400">
+              Training labels follow Triple-Barrier forward outcomes (5-bar lookahead: <code class="font-mono text-emeraldAccent">y = 1</code> if Take-Profit hits before Stop-Loss). Live <code class="font-mono text-slate-200">predict_proba()</code> outputs are calibrated into the <code class="font-mono text-slate-200">[25%, 85%]</code> regime band, and <code class="font-mono text-slate-200">feature_importances_</code> drive the Factor Attribution weights.
+            </p>
+          </div>
+        </section>
+
+        <!-- 3. Triple-Barrier Risk & Execution Matrix (ATR) -->
+        <section class="space-y-2.5">
+          <h2 class="text-xs font-mono font-bold tracking-wider text-cyanAccent uppercase">3. Triple-Barrier Risk &amp; Execution Matrix (ATR)</h2>
+          <div class="bg-darkCard border border-darkBorder rounded-lg p-4 space-y-2">
+            <pre class="bg-darkBase border border-darkBorderSubtle rounded-md p-3.5 font-mono text-xs text-slate-200 overflow-x-auto leading-relaxed">Target 1      = Entry +/- (2.0 * ATR_14)
+Target 2      = Entry +/- (3.5 * ATR_14)
+Stop-Loss     = Entry -/+ (1.5 * ATR_14)
+95% Daily VaR = 5th Percentile of Historical Daily Log Returns</pre>
+          </div>
+        </section>
+
+        <!-- 4. Return Feasibility & Drift Model -->
+        <section class="space-y-2.5">
+          <h2 class="text-xs font-mono font-bold tracking-wider text-cyanAccent uppercase">4. Return Feasibility &amp; Volatility-Scaled Drift Model</h2>
+          <div class="bg-darkCard border border-darkBorder rounded-lg p-4 text-xs text-slate-300 leading-relaxed space-y-2">
+            <p>
+              For a user-specified holding horizon <code class="font-mono text-slate-200">T</code> (in days), the Return Calc engine computes daily log-return volatility (<code class="font-mono text-slate-200">sigma</code>) and scales expected dispersion by <code class="font-mono text-cyanAccent">sigma * sqrt(T)</code> alongside ATR horizon expansion and the Random Forest directional bias multiplier.
+            </p>
+            <p>
+              Target hit probability is evaluated via the Gaussian survival function (<code class="font-mono text-cyanAccent">scipy.stats.norm.sf</code>) against the projected horizon distribution, bounded within <code class="font-mono text-slate-200">[0%, 95%]</code>, with 10th and 90th percentile bounds (<code class="font-mono text-slate-200">z = +/- 1.2816</code>) defining the realistic return range.
+            </p>
+          </div>
+        </section>
+
+        <div class="bg-darkCard border-l-4 border-amberAccent p-3.5 rounded-r text-xs text-slate-400">
+          <strong class="text-slate-200">Notice:</strong> StockVision is an informational quantitative platform designed for research and algorithmic simulation. All outputs represent statistical inferences and do not constitute investment advice.
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- JavaScript Controller -->
+  <script src="/static/app.js"></script>
+  <script>
+    // Fallback if /static/app.js is requested as relative
+    if (typeof state === 'undefined') {
+      const s = document.createElement('script');
+      s.src = 'app.js';
+      document.body.appendChild(s);
+    }
+  </script>
+</body>
+</html>

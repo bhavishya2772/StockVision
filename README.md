@@ -1,176 +1,82 @@
-<div align="center">
+# StockVision (`alphacandle`) — Quantitative Market Intelligence Terminal
 
-# 📊 StockCandle
-
-### Multi-Timeframe Pattern Intelligence & Quantitative ML Terminal
-
-[![CI](https://github.com/your-username/stockcandle/actions/workflows/ci.yml/badge.svg)](https://github.com/your-username/stockcandle/actions/workflows/ci.yml)
-![Next.js 14](https://img.shields.io/badge/Next.js-14.2-000000?logo=next.js&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?logo=tailwindcss&logoColor=white)
-![Yahoo Finance](https://img.shields.io/badge/Yahoo_Finance-Live_Feed-7B1FA2?logo=yahoo&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-10b981)
-
-*Replace subjective chart analysis with institutional quantitative rigor.*
-
-</div>
+StockVision is a full-stack quantitative market analysis terminal built with **FastAPI**, **scikit-learn**, **Pandas/NumPy/SciPy**, and a pure **HTML5 / Tailwind CSS / Vanilla JavaScript** frontend powered by **TradingView Lightweight Charts (`v4.1.3`)**.
 
 ---
 
-## 🏗️ Architectural Overview
+## 1. Architecture Overview
 
-StockCandle is a **full-stack quantitative analysis terminal** built with the Next.js 14 App Router. It ingests real-time OHLCV market data across three synchronized timeframes, applies mathematical candlestick pattern recognition, and produces calibrated machine-learning risk metrics — all in one reactive interface.
-
-```
- ┌───────────────────────────────────────────────────────────┐
- │                    CLIENT (React 18)                      │
- │  Landing · Live Terminal · Backtests · Methodology Docs   │
- └────────────────────────┬──────────────────────────────────┘
-                          │  fetch /api/market-data?ticker=...
- ┌────────────────────────▼──────────────────────────────────┐
- │              NEXT.JS ROUTE HANDLER (Edge-Ready)           │
- │   Yahoo Finance API ──► Pattern Engine ──► ML Inference   │
- │   Synthetic Fallback ──► ATR/VaR/RSI ──► Barrier Labels   │
- └───────────────────────────────────────────────────────────┘
-```
+- **`backend/main.py`** — FastAPI REST server & static file host:
+  - Ingests OHLCV market data via `yfinance` with memory + disk CSV caching (`backend/.cache/`), explicit `data_source` tagging (`"live"`, `"cached"`, `"synthetic"`), ISO-8601 UTC `last_updated` timestamps, and environment-restricted CORS.
+  - Enforces a safety rule: if `data_source == "synthetic"`, directional `BUY`/`SELL` signals are suppressed (`"UNAVAILABLE / SYNTHETIC"`).
+- **`backend/ml_engine.py`** — Quantitative inference, risk & backtesting engine:
+  - Loads calibrated Random Forest artifact (`backend/rf_model.joblib`) for directional probability prediction (`BUY >= 0.58`, `HOLD 0.42–0.58`, `SELL <= 0.42`), refusing directional calls (`INSUFFICIENT DATA`) when `< 60` bars are available.
+  - Computes 5-factor `technical_confluence_score` independently from `model_probability`, plus local per-prediction feature contributions (`shap.TreeExplainer` when installed, or standardized z-score heuristic contribution).
+  - Evaluates return target feasibility (`scipy.stats.norm.sf`) and runs a non-overlapping, position/trade-based backtester with `t+1` open execution and `10 bps` per-side transaction/slippage costs.
+- **`backend/patterns.py`** — Candlestick pattern & rolling S/R scanner:
+  - Detects `Hammer`, `Inverted Hammer`, `Bullish Engulfing`, `Bearish Engulfing`, `Doji`, `Morning Star`, and `Evening Star` using strictly backward indexing (`i`, `i-1`, `i-2`), zero-range (`high == low`) and `NaN` guards, and qualitative pattern strength (`"High"`, `"Moderate"`, `"Low"`).
+- **`backend/train_rf.py`** — Offline leak-free model trainer:
+  - Downloads 5 years of daily OHLCV bars, engineers 8 stationary features, generates 5-bar Triple-Barrier labels, applies per-ticker chronological 80/20 splits with a **5-bar purge gap (`PURGE_BARS = 5`)**, runs `TimeSeriesSplit` walk-forward CV, fits `CalibratedClassifierCV(method="sigmoid")`, evaluates out-of-sample on held-out unseen tickers (`NFLX`, `PLTR`), and persists `backend/rf_model.joblib` with full calibration & validation metadata.
+- **`frontend/index.html` & `frontend/app.js`** — 4 dedicated full-page views (`Terminal`, `Watchlist`, `Return Calc`, `Methodology`) with `AbortController` request cancellation, loading spinners, empty-chart states, and cached/synthetic data banners.
 
 ---
 
-## ✨ Core Features
-
-| Feature | Description |
-|---------|-------------|
-| **Multi-Timeframe Analysis** | Synchronized 1-Day (execution), 1-Week (momentum), and 1-Month (macro regime) OHLCV chart views |
-| **Rule-Based Pattern Recognition** | 11+ candlestick algorithms — Hammer, Inverted Hammer, Engulfing, Morning/Evening Star, Doji, Support/Resistance — scored with mathematical confidence ratings |
-| **Triple-Barrier ML Probability Engine** | Calibrated directional win probability (28–91%), dynamic ATR-based stop-loss/take-profit barriers, and Marcos López de Prado-inspired labeling |
-| **Live Quotes Polling** | Real-time market data via Yahoo Finance with 20-second auto-refresh and 12-second server-side cache |
-| **95% Daily Value-at-Risk (VaR)** | Parametric risk model computing maximum expected single-day loss at 95% confidence |
-| **5-Year Quantitative Backtests** | Strategy equity curves vs. buy-and-hold benchmarks with Sharpe, Sortino, max drawdown, and profit factor metrics |
-| **Synthetic Fallback** | Deterministic PRNG-generated market data ensuring the terminal works offline or when APIs are rate-limited |
-
----
-
-## 📂 Project Structure
-
-```
-stockcandle/
-├── app/
-│   ├── api/market-data/route.ts   # Dynamic API route (Yahoo Finance + Pattern Engine)
-│   ├── backtest/page.tsx          # 5-year backtest equity curves & trade log
-│   ├── methodology/page.tsx       # Full quant documentation & formulas
-│   ├── terminal/page.tsx          # Live trading terminal with ML sidebar
-│   ├── globals.css                # Dark institutional theme & animations
-│   ├── layout.tsx                 # Root layout (Inter + JetBrains Mono fonts)
-│   └── page.tsx                   # Landing page with hero & pipeline explainer
-├── components/
-│   ├── Chart.tsx                  # SVG candlestick & equity curve renderer
-│   ├── Nav.tsx                    # Navigation bar with live connection beacon
-│   └── ui.tsx                     # Card, Stat, Badge reusable components
-├── lib/
-│   ├── constants.ts               # Preset watchlist & ticker metadata
-│   ├── data.ts                    # Backtest engine with triple-barrier labeling
-│   ├── indicators.ts              # SMA, RSI, ATR, Support/Resistance, VaR
-│   ├── marketService.ts           # Yahoo Finance integration & ML inference
-│   ├── patterns.ts                # Mathematical candlestick pattern detection
-│   ├── synthetic.ts               # Deterministic synthetic OHLCV generator
-│   └── types.ts                   # TypeScript interfaces & type definitions
-├── .github/workflows/ci.yml      # GitHub Actions CI (lint + build)
-├── package.json
-├── tailwind.config.ts
-├── tsconfig.json
-└── README.md
-```
-
----
-
-## 🚀 Quickstart
+## 2. Setup & Startup Commands
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/your-username/stockcandle.git
-cd stockcandle
+# 1. Install Python dependencies
+pip install -r backend/requirements.txt
 
-# 2. Install dependencies
-npm install
+# 2. (Optional) Train / refresh the calibrated Random Forest model
+python backend/train_rf.py
 
-# 3. Start the development server
-npm run dev
+# 3. Start the FastAPI server and open http://127.0.0.1:8000
+python run.py
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+---
 
-> **No API keys required.** StockCandle uses the `yahoo-finance2` package which requires no authentication. If Yahoo Finance is unreachable, the terminal automatically falls back to deterministic synthetic market data.
+## 3. Environment Variables
+
+Copy `.env.example` to `.env` and adjust as needed:
+
+| Variable | Default | Description |
+|---|---|---|
+| `ALLOWED_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000,http://localhost:3000,http://127.0.0.1:3000` | Comma-separated CORS origins. `allow_credentials` is disabled automatically if `*` is used. |
+| `CACHE_TTL_SECONDS` | `20.0` | In-memory OHLCV cache TTL in seconds. |
+| `YFINANCE_TIMEOUT` | `10.0` | Request timeout (seconds) for upstream `yfinance` downloads. |
 
 ---
 
-## 🧪 Available Scripts
+## 4. API Endpoints
 
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Start development server with hot reload |
-| `npm run build` | Production build with TypeScript type-checking |
-| `npm run start` | Start production server |
-| `npm run lint` | Run ESLint with Next.js core-web-vitals rules |
-
----
-
-## 📐 Quantitative Methodology
-
-### Pattern Recognition Engine
-
-Each candlestick pattern is detected using **strictly defined geometric ratios** — zero subjectivity:
-
-- **Hammer**: `LowerWick ≥ 2.0 × Body ∧ UpperWick ≤ 0.1 × Range ∧ Low ≈ LocalSwingLow`
-- **Engulfing**: `Body[t] completely subsumes Body[t-1] with opposing polarity`
-- **Morning Star**: `3-bar reversal with star body ≤ 30% of range and 50% midpoint penetration`
-
-### Triple-Barrier Labeling
-
-Following Marcos López de Prado's methodology:
-- **Upper Barrier (Take-Profit)**: `+k × ATR(14)` where k adapts to win probability
-- **Lower Barrier (Stop-Loss)**: `-1.5 × ATR(14)`
-- **Vertical Barrier (Time)**: `21 trading bars`
-
-### Risk Metrics
-
-- **Sharpe Ratio**: `(μ / σ) × √(252)` — risk-adjusted return
-- **Sortino Ratio**: `(μ / σ_d) × √(252)` — downside-only volatility penalty
-- **VaR(95%)**: `1.64485 × σ_daily × Price` — maximum expected daily loss
+- **`GET /api/health`** — Returns service status, loaded model metadata (`training_date`, `calibration_method`, `brier_score`, `purge_bars`), and memory/disk cache counts.
+- **`GET /api/market-data?ticker=NVDA&timeframe=1d&target_return=8&horizon_days=30`** — Returns OHLCV bars, `data_source`, `last_updated`, candlestick patterns, rolling S/R levels, calibrated ML metrics + local feature contributions, and return feasibility evaluation. Returns HTTP `404` for invalid/missing tickers or `502` on upstream failure without cached data.
+- **`GET /api/watchlist?tickers=NVDA,AAPL,TSLA,MSFT,SPY,BTC-USD`** — Batch snapshot quotes, ML verdicts, win probabilities, and ATR targets/stops (returns `"N/A"` / `"UNAVAILABLE"` rather than fake prices when unavailable).
+- **`GET /api/recommend-returns?target_return=10&horizon_days=30&exclude_ticker=NVDA`** — Scans a curated liquid universe (5-minute TTL cache) and returns the top 4 ranked alternatives.
+- **`GET /api/backtest?ticker=NVDA`** — Runs the position-based backtester (`t+1` execution, `10 bps` per-side cost) and returns closed-trade metrics (`total_trades`, `win_rate`, `cumulative_return_pct`, `max_drawdown_pct`, `profit_factor`, `avg_win_pct`, `avg_loss_pct`, `open_position`, `trades`, `equity_curve`).
 
 ---
 
-## 📡 Preset Watchlist
+## 5. Validation Methodology & Testing
 
-| Ticker | Name | Sector |
-|--------|------|--------|
-| `AAPL` | Apple Inc. | Technology |
-| `NVDA` | NVIDIA Corp. | Semiconductors |
-| `TSLA` | Tesla Inc. | Automotive / Energy |
-| `MSFT` | Microsoft Corp. | Technology |
-| `SPY` | SPDR S&P 500 ETF | Index Fund |
-| `QQQ` | Invesco QQQ Trust | Nasdaq ETF |
-| `BTC-USD` | Bitcoin USD | Cryptocurrency |
-
-> You can also search **any valid ticker symbol** in the Live Terminal.
+- **No-Leakage ML Splits:** Per-ticker chronological 80/20 splits with `PURGE_BARS = 5` matching the 5-bar Triple-Barrier lookahead window, `TimeSeriesSplit(n_splits=3, gap=5)` walk-forward CV, sigmoid probability calibration (`CalibratedClassifierCV`), Brier score tracking, and out-of-sample evaluation on unseen tickers (`NFLX`, `PLTR`).
+- **Offline `pytest` Suite:** Run all unit tests (zero live `yfinance` network calls) with:
+  ```bash
+  python -m pytest -v
+  ```
 
 ---
 
-## ⚠️ Risk Disclaimer
+## 6. Known Limitations
 
-> **This software is for educational and research purposes only.** Financial markets involve substantial risk of capital loss. StockCandle is an analytical engine combining algorithmic candlestick recognition with parametric risk models. It does **not** constitute financial advice, investment recommendations, or solicitation to trade. Past performance of backtested strategies does not guarantee future results. Users assume full responsibility for any trading decisions made using this software.
-
----
-
-## 📄 License
-
-MIT License — see [LICENSE](LICENSE) for details.
+- **Daily Equity & Crypto Scope:** The Random Forest model is trained on 1D daily bars across 10 liquid tickers; intraday intervals (`1m`/`5m`/`1h`) are not modeled.
+- **Univariate Market Features:** Features rely solely on OHLCV price/volume derivatives (`rsi_14`, `ema20_dist`, `ema50_dist`, `atr_pct`, `vol_ratio`, `body_ratio`, `upper_wick_ratio`, `lower_wick_ratio`) without macro, fundamental, or order-book data.
+- **Upstream Provider Rate Limits:** Free `yfinance` endpoints may occasionally throttle requests; disk/memory caching mitigates transient outages.
+- **Local Feature Attribution:** When `shap` is not installed, local explanations fall back to standardized z-score heuristic contributions (`standardized_heuristic_zscore_contribution`) rather than exact TreeSHAP values.
 
 ---
 
-<div align="center">
+## 7. Educational Disclaimer
 
-Built with ❤️ using **Next.js 14**, **TypeScript**, **Tailwind CSS**, and **Yahoo Finance**
-
-</div>
-#   S t o c k V i s i o n  
- 
+StockVision is an educational and research platform for quantitative finance and algorithmic simulation. All probabilities, backtest simulations, and return feasibility estimates represent statistical inferences on historical data and **do not constitute financial or investment advice**. Past performance is not indicative of future results.

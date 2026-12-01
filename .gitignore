@@ -1,47 +1,30 @@
-# Dependencies
-node_modules/
-.pnp
-.pnp.js
-
-# Next.js
-.next/
-out/
-build/
-
-# Production
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
 dist/
-
-# Environment
+build/
+venv/
 .env
-.env*.local
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
 
-# Debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Runtime Cache
+backend/.cache/
 
 # OS
 .DS_Store
 Thumbs.db
-*.swp
-*.swo
 
 # IDE
 .vscode/
 .idea/
-*.sublime-workspace
-*.sublime-project
 
-# TypeScript
-*.tsbuildinfo
-next-env.d.ts
-
-# Vercel
-.vercel
-
-# Testing
-coverage/
+# Old Node artifacts (safety)
+node_modules/
+.next/
